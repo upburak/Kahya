@@ -1831,6 +1831,58 @@ W.agenda = {
   },
 };
 
+W['school-schedule'] = {
+  needs: ['tick'],
+  create(box, { o }) {
+    const lines = Array.isArray(o.schedule) ? o.schedule : [];
+    const minutes = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+    const entries = [];
+    let invalid = 0;
+    for (const line of lines) {
+      if (typeof line === 'string' && !line.trim()) continue;
+      const match = typeof line === 'string' && /^([1-7])\s+((?:[01]\d|2[0-3]):[0-5]\d)\s*[-–]\s*((?:[01]\d|2[0-3]):[0-5]\d)\s+(.+)$/.exec(line.trim());
+      if (!match || match[2] >= match[3]) { invalid++; continue; }
+      const [, day, start, end, title] = match;
+      entries.push({ day: Number(day), start: minutes(start), end: minutes(end), time: start + '–' + end, title });
+    }
+    entries.sort((a, b) => a.start - b.start);
+
+    const heading = h('div', 'w-title', o.title || 'Ders Programı');
+    const date = h('div', 'ag-day');
+    const list = h('div', 'ag-list');
+    box.append(heading, date, list);
+    if (invalid) box.append(h('div', 'ag-day', invalid + ' geçersiz satır'));
+    let renderedDay = '';
+    let rows = [];
+
+    return {
+      update() {
+        const now = new Date();
+        const day = now.toDateString();
+        if (day !== renderedDay) {
+          renderedDay = day;
+          date.textContent = now.toLocaleDateString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' });
+          rows = entries.filter((entry) => entry.day === (now.getDay() || 7)).map((entry) => ({
+            entry,
+            row: h('div', 'ag-row', h('span', 'ag-time', entry.time), h('span', 'ag-title', entry.title)),
+          }));
+          list.replaceChildren(...(rows.length
+            ? rows.map(({ row }) => row)
+            : [h('div', 'empty', entries.length ? 'Bugün program yok.' : 'Programı düzenleyiciden ekle.')]));
+          list.scrollTop = 0;
+        }
+        const time = now.getHours() * 60 + now.getMinutes();
+        for (const { entry, row } of rows) {
+          const active = entry.start <= time && time < entry.end;
+          row.classList.toggle('now', active);
+          if (active) row.setAttribute('aria-current', 'time');
+          else row.removeAttribute('aria-current');
+        }
+      },
+    };
+  },
+};
+
 // Lights up while the PC's microphone or camera is in use (agent: PrivacyMonitor) or while a pushed value is on.
 W.onair = {
   needs: ['state', 'push'],
